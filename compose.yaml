@@ -1,16 +1,26 @@
 name: amtron
 
-# Adapter service (primary) plus optional InfluxDB/Grafana add-ons.
+# Adapter (primary, long-running scheduler) plus optional InfluxDB/Grafana.
 #
-# The adapter scripts are one-shot (no daemon). Run them with:
-#   docker compose run --rm amtron python amtron.py          # charge records (last 6h)
-#   docker compose run --rm amtron python amtron_power.py    # current charging power
+# The adapter container runs scheduler.py, which executes both jobs on
+# intervals inside a single container:
+#   - current charging power  every 5 minutes
+#   - charge records          every 6 hours (plus once on startup)
+#
+# Start everything with:
+#   docker compose up -d                 # adapter scheduler
+#   docker compose logs -f amtron        # follow scheduler logs
+#   docker compose stop amtron           # graceful shutdown (SIGTERM)
+#
+# Manual one-shot runs still work (override the command):
+#   docker compose run --rm amtron python amtron.py
+#   docker compose run --rm amtron python amtron_power.py
 #
 # Configuration is read from core/.env (single source of truth), which points
 # to your existing InfluxDB. InfluxDB and Grafana below are OPTIONAL bundled
 # services, each behind its own profile, started independently:
-#   docker compose --profile influxdb up -d   # bundled InfluxDB v2
-#   docker compose --profile grafana  up -d   # bundled Grafana
+#   docker compose --env-file core/.env --profile influxdb up -d
+#   docker compose --env-file core/.env --profile grafana  up -d
 #
 # To make the adapter use the bundled InfluxDB instead of an external one,
 # set INFLUX_HOST=http://influxdb:8086 in core/.env (service name resolves
@@ -20,9 +30,11 @@ services:
   amtron:
     build: .
     container_name: amtron-adapter
+    restart: unless-stopped
+    stop_grace_period: 30s
     env_file:
       - core/.env
-    restart: "no"
+    command: ["python", "scheduler.py"]
 
   influxdb:
     image: influxdb:2.7

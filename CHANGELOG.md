@@ -27,8 +27,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `fake_data/charge_data.py`: fixed call with wrong number of arguments.
 
 ### Added
-- Pytest suite (27 tests) covering pagination, parsing, UTC timestamps,
-  error handling and config validation.
+- `scheduler.py`: long-running scheduler that runs both jobs in a single
+  container (power every 5 min, records every 6 h plus once on startup), with
+  graceful shutdown on SIGTERM/SIGINT. Removes the need for host cron.
+- `compose.yaml`: adapter as primary long-running service; InfluxDB and
+  Grafana as optional, independently startable profile services.
+- Pytest suite (32 tests) covering pagination, parsing, UTC timestamps,
+  error handling, config validation and the scheduler jobs.
 - `.flake8` config, `.editorconfig`, CI workflow, issue/PR templates,
   `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`.
 

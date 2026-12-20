@@ -14,7 +14,9 @@ charging data to **InfluxDB v2** for monitoring and dashboards with
 - Reads charge records (sessions) and current charging power from the AMTRON
   MHCP API and writes them to InfluxDB v2.
 - Correctly paginates the stateful `ChargeRecords` Open/Read/Close protocol.
-- Runs as a short-lived Docker container via cron (no long-running daemon).
+- Built-in scheduler runs both jobs in a single long-running container
+  (power every 5 min, records every 6 h) — no host cron required.
+- One-shot scripts remain available for manual single runs.
 - Timezone-aware UTC timestamps, structured logging, proper exit codes.
 
 ## Requirements
@@ -50,34 +52,23 @@ fill in:
 
 The adapter fails fast with a clear error if any of these are missing.
 
-### Run via cron
+### Run with Docker Compose (recommended)
 
-Charge records from the last 6 hours, every 6 hours:
-
-```
-0 */6 * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron.py >/dev/null 2>&1
-```
-
-Current charging power, every minute:
-
-```
-* * * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron_power.py >/dev/null 2>&1
-```
-
-Both scripts exit with code `0` on success and `1` on failure and log to
-stdout, so cron can detect and report errors.
-
-### Run via Docker Compose
-
-The included `compose.yaml` runs the adapter as the primary service and offers
-InfluxDB and Grafana as optional, independently startable add-ons.
+The included `compose.yaml` runs the adapter as a **long-running scheduler**
+container. It executes both jobs automatically — current power every 5 minutes
+and charge records every 6 hours (plus once on startup) — so no host cron is
+needed.
 
 ```bash
-# run the adapter (one-shot) against your configured InfluxDB from core/.env
-docker compose run --rm amtron python amtron.py          # charge records
-docker compose run --rm amtron python amtron_power.py    # current power
+docker compose up -d             # start the scheduler
+docker compose logs -f amtron    # follow what it does
+docker compose stop amtron       # graceful shutdown (SIGTERM)
+```
 
-# optionally start the bundled services (each behind its own profile)
+InfluxDB and Grafana are optional, independently startable add-ons (each behind
+its own profile):
+
+```bash
 docker compose --env-file core/.env --profile influxdb up -d   # InfluxDB v2
 docker compose --env-file core/.env --profile grafana  up -d   # Grafana
 ```
@@ -87,11 +78,27 @@ only needed for the optional services so their `${...}` values resolve. To make
 the adapter use the bundled InfluxDB, set `INFLUX_HOST=http://influxdb:8086` in
 `core/.env`.
 
-You can also schedule the adapter from host cron via compose:
+### Manual one-shot runs
+
+The individual scripts can still be run once, e.g. for testing:
+
+```bash
+docker compose run --rm amtron python amtron.py          # charge records
+docker compose run --rm amtron python amtron_power.py    # current power
+```
+
+Both exit with code `0` on success and `1` on failure and log to stdout.
+
+### Run via host cron (legacy)
+
+If you prefer host cron over the built-in scheduler, run the one-shot scripts:
 
 ```
-* * * * * cd /path/to/adapter && docker compose run --rm amtron python amtron_power.py >/dev/null 2>&1
+0 */6 * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron.py >> /var/log/amtron.log 2>&1
+*/5 * * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron_power.py >> /var/log/amtron.log 2>&1
 ```
+
+Redirecting to a logfile (instead of `/dev/null`) keeps failures visible.
 
 ## Development
 
@@ -110,6 +117,7 @@ dependencies for the Docker image are pinned in `requirements.txt`
 ## Project structure
 
 ```
+scheduler.py       # long-running scheduler (power every 5 min, records every 6 h)
 amtron.py           # charge records -> InfluxDB (MHCP ChargeRecords)
 amtron_power.py     # current power  -> InfluxDB (MHCP ChargeData)
 influx_handler.py   # InfluxDB v2 write helpers

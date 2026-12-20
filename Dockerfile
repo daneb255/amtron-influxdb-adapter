@@ -6,6 +6,6 @@ COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY ./core/settings.py /app/core/settings.py
-COPY amtron.py amtron_power.py influx_handler.py /app/
+COPY amtron.py amtron_power.py influx_handler.py scheduler.py /app/
 
-CMD [ "python", "amtron.py" ]
+CMD [ "python", "scheduler.py" ]
