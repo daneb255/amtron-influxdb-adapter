@@ -1,35 +1,112 @@
 # amtron-influxdb-adapter
-MENNEKES AMTRON® inoffical python adapter to write charging data to influxdb for better monitor&overview with grafana and integrate in smart home.
-Use at your own risk.
 
+Unofficial Python adapter for **MENNEKES AMTRON®** wallboxes that writes
+charging data to **InfluxDB v2** for monitoring and dashboards with
+**Grafana**, and for smart-home integration.
+
+> **Use at your own risk.** This project is not affiliated with or endorsed
+> by MENNEKES.
 
 ![grafana dashboard](img/grafana_dashboard.png)
 
-## requirements
-1. raspberry pi with raspbian or other server
-2. influxdb
-3. docker
-4. available amtron in network
-5. optional: nginx for proxy_pass amtron (config in nginx/amtron)
+## Features
 
-## HowTo
-- `pipenv install`
-- Create .env file in core/ from core/.env-example
-- Create crontabs to run docker container on specific times.
-  - Charging data from last 6 hours, running every 6 hours
+- Reads charge records (sessions) and current charging power from the AMTRON
+  MHCP API and writes them to InfluxDB v2.
+- Correctly paginates the stateful `ChargeRecords` Open/Read/Close protocol.
+- Runs as a short-lived Docker container via cron (no long-running daemon).
+- Timezone-aware UTC timestamps, structured logging, proper exit codes.
 
-    `0 */6 * * * docker run --rm --env-file path_to_env/.env dbitzer/amtron-influxdb-adapter:1.1 python amtron.py >/dev/null 2>&1`
-  - Current charging power every minute
+## Requirements
 
-    `* * * * * docker run --rm --env-file path_to_env/.env dbitzer/amtron-influxdb-adapter:1.1 python amtron_power.py >/dev/null 2>&1`
+1. Raspberry Pi with Raspbian or any other server
+2. InfluxDB v2 (with a bucket and a write token)
+3. Docker
+4. An reachable AMTRON wallbox on the network
+5. Optional: nginx as a reverse proxy for the AMTRON (config in `nginx/amtron`)
 
-## Postman collection
-(POST requests missing)
-- Import postman/amtron_postman.json in postman.
-- Create environment with `PIN1`, `PIN2`,`AMTRON_IP` keys
-- Activate environment
+## Quick start
 
+```bash
+git clone git@github.com:daneb255/amtron-influxdb-adapter.git
+cd amtron-influxdb-adapter
+cp core/.env-example core/.env   # fill in your values
+docker build -t amtron-influxdb-adapter .
+```
 
-[Amtron devices](https://www.chargeupyourday.de/ps/amtron/)
+### Configuration
 
-[Thanks to lephisto](https://github.com/lephisto/amtron)
+Copy `core/.env-example` to `core/.env` (or pass environment variables) and
+fill in:
+
+| Variable       | Description                                  |
+| -------------- | -------------------------------------------- |
+| `AMTRON_URL`   | Base URL of the wallbox, e.g. `http://IP`    |
+| `AMTRON_PIN1`  | Device pin (DevKey)                          |
+| `INFLUX_HOST`  | InfluxDB URL, e.g. `http://localhost:8086`   |
+| `INFLUX_TOKEN` | InfluxDB write token                         |
+| `INFLUX_BUCKET`| InfluxDB bucket                              |
+| `INFLUX_ORG`   | InfluxDB organization                        |
+
+The adapter fails fast with a clear error if any of these are missing.
+
+### Run via cron
+
+Charge records from the last 6 hours, every 6 hours:
+
+```
+0 */6 * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron.py >/dev/null 2>&1
+```
+
+Current charging power, every minute:
+
+```
+* * * * * docker run --rm --env-file /path/to/.env amtron-influxdb-adapter python amtron_power.py >/dev/null 2>&1
+```
+
+Both scripts exit with code `0` on success and `1` on failure and log to
+stdout, so cron can detect and report errors.
+
+## Development
+
+Requires Python 3.14 and [pipenv](https://pipenv.pypa.io/).
+
+```bash
+pipenv install --dev     # install dependencies
+pipenv run flake8        # lint
+pipenv run pytest        # tests
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow. Runtime
+dependencies for the Docker image are pinned in `requirements.txt`
+(generated from `Pipfile.lock` via `pipenv requirements`).
+
+## Project structure
+
+```
+amtron.py           # charge records -> InfluxDB (MHCP ChargeRecords)
+amtron_power.py     # current power  -> InfluxDB (MHCP ChargeData)
+influx_handler.py   # InfluxDB v2 write helpers
+core/settings.py    # configuration (env vars / .env), fails fast
+fake_data/          # scripts to generate synthetic data for dashboards
+nginx/amtron        # optional reverse-proxy config
+grafana/            # example Grafana dashboard
+postman/            # Postman collection for the MHCP API
+tests/              # pytest suite
+```
+
+## Security
+
+The adapter handles the wallbox pin and an InfluxDB token. See
+[SECURITY.md](SECURITY.md) for reporting vulnerabilities and operator
+recommendations. Never commit real credentials — `core/.env` is gitignored.
+
+## License
+
+[MIT](LICENSE) — see the [LICENSE](LICENSE) file.
+
+## Acknowledgements
+
+- [AMTRON devices](https://www.chargeupyourday.de/ps/amtron/)
+- Thanks to [lephisto](https://github.com/lephisto/amtron) for the
+  reverse-engineered AMTRON MHCP API documentation.

@@ -1,11 +1,11 @@
-FROM python:3.9-slim-bullseye
+FROM python:3.14-slim
 
 WORKDIR /app
 
-COPY ./core/settings.py /app/core/settings.py
-COPY Pipfile* amtron.py amtron_power.py influx_handler.py /app/
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
-RUN pip install --no-cache-dir pipenv && \
-    pipenv install --system --deploy --clear
+COPY ./core/settings.py /app/core/settings.py
+COPY amtron.py amtron_power.py influx_handler.py /app/
 
 CMD [ "python", "amtron.py" ]
