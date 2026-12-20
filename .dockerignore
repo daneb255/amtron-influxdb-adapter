@@ -21,3 +21,4 @@ Pipfile.lock
 .dockerignore
 Dockerfile
 .flake8
+compose.yaml

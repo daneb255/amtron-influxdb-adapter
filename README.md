@@ -67,6 +67,32 @@ Current charging power, every minute:
 Both scripts exit with code `0` on success and `1` on failure and log to
 stdout, so cron can detect and report errors.
 
+### Run via Docker Compose
+
+The included `compose.yaml` runs the adapter as the primary service and offers
+InfluxDB and Grafana as optional, independently startable add-ons.
+
+```bash
+# run the adapter (one-shot) against your configured InfluxDB from core/.env
+docker compose run --rm amtron python amtron.py          # charge records
+docker compose run --rm amtron python amtron_power.py    # current power
+
+# optionally start the bundled services (each behind its own profile)
+docker compose --env-file core/.env --profile influxdb up -d   # InfluxDB v2
+docker compose --env-file core/.env --profile grafana  up -d   # Grafana
+```
+
+The adapter reads `core/.env` automatically. The `--env-file core/.env` flag is
+only needed for the optional services so their `${...}` values resolve. To make
+the adapter use the bundled InfluxDB, set `INFLUX_HOST=http://influxdb:8086` in
+`core/.env`.
+
+You can also schedule the adapter from host cron via compose:
+
+```
+* * * * * cd /path/to/adapter && docker compose run --rm amtron python amtron_power.py >/dev/null 2>&1
+```
+
 ## Development
 
 Requires Python 3.14 and [pipenv](https://pipenv.pypa.io/).

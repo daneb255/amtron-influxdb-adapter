@@ -1,0 +1,67 @@
+name: amtron
+
+# Adapter service (primary) plus optional InfluxDB/Grafana add-ons.
+#
+# The adapter scripts are one-shot (no daemon). Run them with:
+#   docker compose run --rm amtron python amtron.py          # charge records (last 6h)
+#   docker compose run --rm amtron python amtron_power.py    # current charging power
+#
+# Configuration is read from core/.env (single source of truth), which points
+# to your existing InfluxDB. InfluxDB and Grafana below are OPTIONAL bundled
+# services, each behind its own profile, started independently:
+#   docker compose --profile influxdb up -d   # bundled InfluxDB v2
+#   docker compose --profile grafana  up -d   # bundled Grafana
+#
+# To make the adapter use the bundled InfluxDB instead of an external one,
+# set INFLUX_HOST=http://influxdb:8086 in core/.env (service name resolves
+# inside the compose network).
+
+services:
+  amtron:
+    build: .
+    container_name: amtron-adapter
+    env_file:
+      - core/.env
+    restart: "no"
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: amtron-influxdb
+    restart: unless-stopped
+    profiles:
+      - influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_ADMIN_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASSWORD:-adminpassword}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-amtron}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-amtron}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:-changeme}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: amtron-grafana
+    restart: unless-stopped
+    profiles:
+      - grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  influxdb-data:
+  grafana-data:
